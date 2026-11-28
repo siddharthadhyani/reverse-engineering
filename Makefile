@@ -1,12 +1,18 @@
 PYTHON ?= python3
+SCRIPTS := $(sort $(wildcard scripts/*.py))
 
-.PHONY: all test practice practice-opt clean
+.PHONY: all test check practice practice-opt clean
 
-all: test practice
+all: check test practice
 
 # Runs the parser tests; each test drives the scripts as a subprocess.
 test:
 	$(PYTHON) -m unittest discover -s tests -v
+
+# Compiles every script without running it, so a syntax error in a tool that no
+# test happens to touch still fails fast.
+check:
+	$(PYTHON) -m py_compile $(SCRIPTS) $(sort $(wildcard tests/*.py))
 
 # Debug build of the practice target: readable, with symbols.
 practice:
