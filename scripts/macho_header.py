@@ -103,7 +103,7 @@ def slices(data: bytes) -> list[tuple[int, int, str, int]]:
     return [(0, len(data), "thin", 0)]
 
 
-def describe(data: bytes, offset: int, size: int, label: str) -> None:
+def describe(data: bytes, offset: int, size: int, label: str, show_sections: bool = False) -> None:
     magic = data[offset : offset + 4]
     if magic not in THIN_MAGICS:
         print(f"  [not a Mach-O slice: magic {magic.hex()}]")
@@ -170,7 +170,7 @@ def describe(data: bytes, offset: int, size: int, label: str) -> None:
                   f"sections {nsects}")
             printed.append(name)
 
-            if SHOW_SECTIONS and nsects and section_base + nsects * section_size <= cmdsize:
+            if show_sections and nsects and section_base + nsects * section_size <= cmdsize:
                 for i in range(nsects):
                     start = position + section_base + i * section_size
                     sect = data[start : start + section_size]
@@ -206,12 +206,10 @@ def describe(data: bytes, offset: int, size: int, label: str) -> None:
 
 
 def main(argv: list[str]) -> int:
-    global SHOW_SECTIONS
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--sections", action="store_true", help="list sections too")
     args = parser.parse_args(argv)
-    SHOW_SECTIONS = args.sections
 
     data = args.binary.read_bytes()
     if data[:4] not in THIN_MAGICS and data[:4] not in FAT_MAGICS:
@@ -219,11 +217,9 @@ def main(argv: list[str]) -> int:
 
     print(f"file       {args.binary}")
     for offset, size, label, _ in slices(data):
-        describe(data, offset, size, label)
+        describe(data, offset, size, label, show_sections=args.sections)
     return 0
 
-
-SHOW_SECTIONS = False
 
 if __name__ == "__main__":
     try:
