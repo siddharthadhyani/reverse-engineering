@@ -253,6 +253,9 @@ class MachoTests(TempFileTest):
         self.assertIn("entry point file offset 0x1000", result.stdout)
         self.assertIn("segment __TEXT", result.stdout)
         self.assertIn("section __text", result.stdout)
+        # Unnamed commands fell through as LC_0x2a before the table was filled in.
+        self.assertIn("LC_SOURCE_VERSION x1", result.stdout)
+        self.assertNotIn("LC_0x2a", result.stdout)
 
     def test_sections_are_hidden_by_default(self) -> None:
         path = self.write("fixture.macho", build_macho64_arm64())

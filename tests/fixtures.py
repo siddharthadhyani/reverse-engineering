@@ -86,7 +86,8 @@ def build_macho64_arm64() -> bytes:
     """
     seg_size = 72 + 80          # segment_command_64 plus one section_64
     main_size = 24
-    sizeofcmds = seg_size + main_size
+    source_size = 16
+    sizeofcmds = seg_size + main_size + source_size
 
     header = struct.pack(
         "<IiiIIIII",
@@ -94,7 +95,7 @@ def build_macho64_arm64() -> bytes:
         0x0100000C,   # CPU_TYPE_ARM64
         0,            # cpusubtype
         2,            # MH_EXECUTE
-        2,            # ncmds
+        3,            # ncmds
         sizeofcmds,
         0x00200085,   # MH_PIE | MH_NOUNDEFS | MH_TWOLEVEL
         0,
@@ -114,7 +115,9 @@ def build_macho64_arm64() -> bytes:
     seg[72:] = sect
 
     entry = struct.pack("<IIQQ", 0x80000028, main_size, 0x1000, 0)  # LC_MAIN
-    return bytes(header) + bytes(seg) + entry
+    # LC_SOURCE_VERSION: uint64 version, encoded as A.B.C.D.E 24-bit fields.
+    version = struct.pack("<IIQ", 0x2A, source_size, 0)
+    return bytes(header) + bytes(seg) + entry + version
 
 
 def build_elf32() -> bytes:
