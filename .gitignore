@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editor / OS noise
+.DS_Store
+.idea/
+.vscode/
+
+# Build output from practice/
+build/
+
+# Local artefacts: do not commit binaries you did not build yourself
+samples/*.bin
+samples/*.exe
+samples/*.out
+*.core
