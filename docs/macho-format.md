@@ -95,6 +95,37 @@ which is the same asymmetry as `.dynsym` vs `.symtab` in ELF.
 - `dyld_info -fixups` (or `jtool2`) is needed to resolve chained fixups on
   modern binaries; older tools report no relocation data.
 
+## Fixups: dyld info and chained fixups
+
+On-disk pointers are not final: the loader has to add the slide (ASLR) and
+resolve symbols. Mach-O describes that work in two generations of format.
+
+**`LC_DYLD_INFO` / `LC_DYLD_INFO_ONLY`** (older, 32-bit and pre-11 binaries)
+point at three bytecode streams in `__LINKEDIT`: rebase opcodes move pointers,
+bind opcodes name imported symbols, and weak-bind opcodes cover weak imports.
+The opcodes are a compact stack machine, which is why `otool -l` shows only
+offsets and sizes for them.
+
+**`LC_DYLD_CHAINED_FIXUPS`** (dyld 3, macOS 12 and later) replaces the streams
+with chains: each pointer slot stores the *next* slot's offset plus what to do
+with this one, so the loader follows a linked list instead of decoding bytecode.
+The chain format is recorded per segment and per pointer width: `DYLD_CHAINED_PTR_64`,
+`_64_OFFSET`, `_ARM64E` and friends differ in where the ordinal and the bind bit
+live, and reading an arm64e chain as a plain 64-bit one produces wrong symbols.
+`LC_DYLD_EXPORTS_TRIE` holds the export trie in the same generation, so an
+exports listing that looks empty usually means the tool only reads the old
+command.
+
+What this means in practice:
+
+- A binary can have no `LC_DYLD_INFO` and still import a hundred symbols.
+- `nm -m` and `otool -L` still work: they read the symbol and dylib tables, which
+  have not changed.
+- Only a tool that understands chains can tell you which call sites bind to which
+  import. `dyld_info -fixups` does; older copies of `otool`/`nm` do not.
+- Patching a chained-fixup binary in place also breaks its signature, so expect
+  to re-sign and to re-run the chain walker.
+
 ## Typical first pass on macOS
 
 ```bash
