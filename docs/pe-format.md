@@ -59,6 +59,42 @@ export table (index 0). Imports are the fastest summary of behaviour:
 import table at all) means the real imports are resolved dynamically and static
 tools will miss them.
 
+### Walking the import table
+
+The import directory is an array of 20-byte descriptors, terminated by an entry
+of all zeros:
+
+```c
+uint32_t OriginalFirstThunk;  // RVA of the lookup table (ILT)
+uint32_t TimeDateStamp;
+uint32_t ForwarderChain;
+uint32_t Name;                // RVA of the DLL name, ASCII, NUL-terminated
+uint32_t FirstThunk;          // RVA of the address table (IAT)
+```
+
+For each descriptor, walk the thunk array at `OriginalFirstThunk`, falling back
+to `FirstThunk` when it is zero. Entries are 8 bytes in PE32+ and 4 in PE32,
+terminated by a zero entry. An entry with its top bit set imports by ordinal:
+the low 16 bits are the ordinal and there is no name to find. Otherwise the
+entry is an RVA of a hint/name record, which starts with two bytes of hint
+followed by the NUL-terminated function name.
+
+All of those values are RVAs, not file offsets, so each one has to be translated
+through the section table: find the section that contains the RVA, subtract its
+`VirtualAddress`, add its `PointerToRawData`. Reading at an RVA directly is the
+most common way a hand-written PE parser produces plausible garbage, and it only
+looks correct when the first section happens to start at the same file offset as
+its virtual address.
+
+```bash
+python3 scripts/pe_imports.py ./sample.exe
+```
+
+Imports by ordinal (`GetProcAddress`-free, name-free) are normal against system
+DLLs that export stable ordinals, and they hide intent from a name-based grep.
+Cross-reference the ordinal against the DLL's export table before drawing
+conclusions.
+
 ## Sections worth measuring
 
 - Entropy per section: packed or encrypted payloads sit near 8.0 bits/byte.
