@@ -1,0 +1,174 @@
+"""End-to-end tests for the scripts in scripts/.
+
+Each test writes a fixture to a temporary directory, runs the script as a
+subprocess (the way a user would), and asserts on the output. That keeps the
+tests honest about the CLI, not just the parsing helpers.
+
+Run with:
+    python3 -m unittest discover -s tests -v
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from fixtures import build_elf64, build_pe32plus  # noqa: E402
+
+SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
+
+
+def run(script: str, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPTS / script), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+class TempFileTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def write(self, name: str, data: bytes) -> Path:
+        path = self.dir / name
+        path.write_bytes(data)
+        return path
+
+
+class ElfHeaderTests(TempFileTest):
+    def test_reads_synthetic_elf(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("elf_header.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("64-bit, little-endian", result.stdout)
+        self.assertIn("x86-64", result.stdout)
+        self.assertIn("entry       0x1000", result.stdout)
+        self.assertIn(".rodata", result.stdout)
+        self.assertIn("PROGBITS", result.stdout)
+
+    def test_rejects_non_elf(self) -> None:
+        path = self.write("notelf.elf", b"plain text, not a binary")
+        result = run("elf_header.py", str(path))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("not an ELF file", result.stderr)
+
+
+class ElfSymbolTests(TempFileTest):
+    def test_lists_dynamic_symbols(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("elf_symbols.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("puts", result.stdout)
+        self.assertIn("main", result.stdout)
+        self.assertIn("dynsym", result.stdout)
+
+    def test_undefined_filter(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("elf_symbols.py", str(path), "--undefined")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("puts", result.stdout)
+        self.assertNotIn("main", result.stdout)
+
+
+class EntropyTests(TempFileTest):
+    def test_flags_high_entropy_block(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("section_entropy.py", str(path), "--threshold", "0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(".text", result.stdout)
+        self.assertIn("entropy", result.stdout)
+
+    def test_threshold_filters_everything(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("section_entropy.py", str(path), "--threshold", "7.99")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(".text", result.stdout)
+
+
+class PeHeaderTests(TempFileTest):
+    def test_reads_synthetic_pe(self) -> None:
+        path = self.write("fixture.exe", build_pe32plus())
+        result = run("pe_header.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PE32+", result.stdout)
+        self.assertIn("x86-64", result.stdout)
+        self.assertIn("entry RVA 0x1000", result.stdout)
+        self.assertIn(".rdata", result.stdout)
+        self.assertIn("MEM_EXECUTE", result.stdout)
+
+    def test_rejects_missing_pe_signature(self) -> None:
+        path = self.write("fake.exe", b"MZ" + b"\x00" * 0x200)
+        result = run("pe_header.py", str(path))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no PE signature", result.stderr)
+
+
+class MachoTests(TempFileTest):
+    def test_rejects_unknown_magic(self) -> None:
+        path = self.write("fake.macho", b"NOTM" + b"\x00" * 64)
+        result = run("macho_header.py", str(path))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("not a Mach-O", result.stderr)
+
+
+class SearchTests(TempFileTest):
+    def test_finds_hex_pattern(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("search_bytes.py", str(path), "--hex", "7f454c46")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("0x00000000", result.stdout)
+
+    def test_finds_ascii_with_context(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("search_bytes.py", str(path), "--ascii", "reverse", "--context", "6")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("[hello reverse engin", result.stdout)
+
+    def test_missing_pattern_exits_one(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("search_bytes.py", str(path), "--ascii", "definitely-absent")
+        self.assertEqual(result.returncode, 1)
+
+
+class HistogramTests(TempFileTest):
+    def test_low_entropy_data(self) -> None:
+        path = self.write("zeros.bin", b"\x00" * 4096)
+        result = run("byte_histogram.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("entropy     0.000", result.stdout)
+        self.assertIn("100.00%", result.stdout)
+
+    def test_random_data_is_high_entropy(self) -> None:
+        path = self.write("random.bin", bytes(range(256)) * 16)
+        result = run("byte_histogram.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("8.000 bits/byte", result.stdout)
+
+
+class HexdumpTests(TempFileTest):
+    def test_dump_matches_offsets(self) -> None:
+        path = self.write("data.bin", bytes(range(32)))
+        result = run("hexdump.py", str(path), "--offset", "16", "--length", "16")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("00000010", result.stdout)
+        self.assertIn("10 11 12 13", result.stdout)
+
+    def test_offset_past_end_is_an_error(self) -> None:
+        path = self.write("data.bin", b"abc")
+        result = run("hexdump.py", str(path), "--offset", "0x100")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("past end of file", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
