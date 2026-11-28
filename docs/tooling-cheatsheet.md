@@ -11,6 +11,32 @@ ls -l "$BIN"                 # size, and whether permissions look odd
 sha256sum "$BIN"             # record what you are looking at (shasum -a 256 on macOS)
 ```
 
+## This repo's scripts
+
+Use them when the standard tool is missing from the box, or when you want the
+parsing rule visible rather than trusted. All are standard library only.
+
+| Question | Command |
+| --- | --- |
+| what container is this | `python3 scripts/macho_header.py "$BIN" --sections` (Mach-O) |
+| ELF header and sections | `python3 scripts/elf_header.py "$BIN"` |
+| what does the loader map | `python3 scripts/elf_segments.py "$BIN"` |
+| what does this import | `python3 scripts/pe_imports.py "$BIN"` |
+| which symbols are big | `python3 scripts/elf_symbols.py "$BIN" --sort size` |
+| is a section packed | `python3 scripts/section_entropy.py "$BIN" --min-size 0x1000` |
+| where does it stop being code | `python3 scripts/entropy_map.py "$BIN" --block 0x1000` |
+| text of interest | `python3 scripts/strings_extract.py "$BIN" --unique --min-length 6` |
+| find a masked signature | `python3 scripts/search_bytes.py "$BIN" --hex "48 8b ?? 24" --context 8 --context-hex` |
+| look at bytes | `python3 scripts/hexdump.py "$BIN" --offset 0x1000 --collapse` |
+
+The analysis scripts emit `--json` for the cases where you would otherwise be
+regexing a table:
+
+```bash
+python3 scripts/entropy_map.py "$BIN" --json | jq '.blocks[] | select(.entropy > 7)'
+python3 scripts/pe_imports.py "$BIN" --json | jq -r '.[].functions[].name' | sort -u
+```
+
 ## Static: structure
 
 ```bash
@@ -95,4 +121,7 @@ bindiff / diaphora      # structural diff of two binaries, GUI tools
 1. Snapshot hashes before and after analysis.
 2. Work on copies; never analyse the only copy of a sample.
 3. Record offsets, not just names: symbol tables disappear after stripping.
-4. Keep a notes file per target: entry point, imports, strings, hypotheses.
+4. Keep a notes file per target: entry point, imports, strings, hypotheses
+   (`docs/notes-template.md`).
+5. Prefer offsets over addresses, and rebase when a debugger reports different
+   ones.
