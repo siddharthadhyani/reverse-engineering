@@ -181,6 +181,17 @@ class HistogramTests(TempFileTest):
         self.assertIn("entropy     0.000", result.stdout)
         self.assertIn("100.00%", result.stdout)
 
+    def test_fail_over_exits_two_when_packed(self) -> None:
+        path = self.write("random.bin", bytes(range(256)) * 4)
+        result = run("byte_histogram.py", str(path), "--fail-over", "7.0")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("--fail-over", result.stderr)
+
+    def test_fail_over_does_not_trip_below_threshold(self) -> None:
+        path = self.write("text.bin", b"ab" * 2048)
+        result = run("byte_histogram.py", str(path), "--fail-over", "7.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_json_output_is_parseable(self) -> None:
         path = self.write("random.bin", bytes(range(256)) * 4)
         result = run("byte_histogram.py", str(path), "--json", "--top", "3")

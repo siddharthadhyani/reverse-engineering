@@ -9,6 +9,7 @@ Usage:
     python3 scripts/byte_histogram.py sample.bin
     python3 scripts/byte_histogram.py sample.bin --top 20 --sliding 0x1000
     python3 scripts/byte_histogram.py sample.bin --json | jq .entropy
+    python3 scripts/byte_histogram.py sample.bin --fail-over 7.5  # exit 2 if packed
 """
 
 from __future__ import annotations
@@ -48,6 +49,13 @@ def main(argv: list[str]) -> int:
         action="store_true",
         help="emit the same numbers as JSON, for triage scripts",
     )
+    parser.add_argument(
+        "--fail-over",
+        type=float,
+        default=None,
+        metavar="BITS",
+        help="exit 2 when entropy is at or above BITS (default: never fail)",
+    )
     args = parser.parse_args(argv)
 
     data = args.file.read_bytes()
@@ -57,12 +65,14 @@ def main(argv: list[str]) -> int:
 
     counts = Counter(data)
     total = len(data)
+    score = entropy(counts, total)
+    packed = args.fail_over is not None and score >= args.fail_over
 
     if args.json:
         report: dict[str, object] = {
             "file": str(args.file),
             "size": total,
-            "entropy": round(entropy(counts, total), 6),
+            "entropy": round(score, 6),
             "distinct": len(counts),
             "zeros": counts.get(0, 0),
             "top": [
@@ -82,10 +92,10 @@ def main(argv: list[str]) -> int:
                 )
             report["blocks"] = blocks
         print(json.dumps(report, indent=2))
-        return 0
+        return 2 if packed else 0
 
     print(f"file        {args.file} ({total} bytes)")
-    print(f"entropy     {entropy(counts, total):.3f} bits/byte "
+    print(f"entropy     {score:.3f} bits/byte "
           f"(max 8.000, {len(counts)} distinct values)")
     print(f"zeros       {counts.get(0, 0)} ({counts.get(0, 0) / total:.1%})")
 
@@ -101,6 +111,13 @@ def main(argv: list[str]) -> int:
         for start in range(0, total, block):
             chunk = data[start : start + block]
             print(f"0x{start:08x}{entropy(Counter(chunk), len(chunk)):>9.3f}")
+
+    if packed:
+        print(
+            f"entropy {score:.3f} is at or above --fail-over {args.fail_over}",
+            file=sys.stderr,
+        )
+        return 2
     return 0
 
 
