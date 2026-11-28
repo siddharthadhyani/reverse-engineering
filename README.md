@@ -37,7 +37,9 @@ permissive licence, and the scripts use only the Python standard library.
 | `docs/learning-path.md` | staged study order with checkpoints |
 | `docs/notes-template.md` | the per-target notes shape used here |
 | `docs/ethics-and-legal.md` | scope, authorisation, sample handling, disclosure |
+| `notes/ls.md` | worked case study: `/bin/ls` on macOS, using the notes template |
 | `practice/hello.c` | key-check target to disassemble at `-O0` and `-O2` |
+| `scripts/practice_solution.md` | the walkthrough: real arm64 `-O0` and `-O2` disassembly |
 
 ## Scripts
 
@@ -71,6 +73,9 @@ each script as a subprocess, so no binaries are committed.
 ```bash
 make test          # python3 -m unittest discover -s tests -v
 ```
+
+`.github/workflows/tests.yml` runs the same target on push and pull request
+(Python 3.9 and 3.12).
 
 ## Practice target
 
