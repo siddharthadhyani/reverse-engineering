@@ -195,6 +195,22 @@ class HexdumpTests(TempFileTest):
         self.assertIn("00000010", result.stdout)
         self.assertIn("10 11 12 13", result.stdout)
 
+    def test_collapses_zero_runs(self) -> None:
+        path = self.write("holes.bin", b"\x00" * 128 + b"abcd" + b"\x00" * 32)
+        result = run("hexdump.py", str(path), "--collapse")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(lines[0][:8], "00000000")
+        self.assertEqual(lines[1], "*")
+        self.assertIn("abcd", result.stdout)
+        self.assertNotIn("00000040", result.stdout)
+
+    def test_without_collapse_every_line_is_present(self) -> None:
+        path = self.write("holes.bin", b"\x00" * 64)
+        result = run("hexdump.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(result.stdout.splitlines()), 4)
+
     def test_offset_past_end_is_an_error(self) -> None:
         path = self.write("data.bin", b"abc")
         result = run("hexdump.py", str(path), "--offset", "0x100")

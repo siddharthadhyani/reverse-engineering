@@ -7,6 +7,7 @@ Usage:
     python3 scripts/hexdump.py file.bin
     python3 scripts/hexdump.py file.bin --offset 0x1000 --length 128
     python3 scripts/hexdump.py file.bin --width 8
+    python3 scripts/hexdump.py disk.img --offset 0x800 --collapse
 """
 
 from __future__ import annotations
@@ -29,10 +30,19 @@ def number(text: str) -> int:
     return int(value, 0) * scale
 
 
-def dump(data: bytes, base: int, width: int) -> str:
+def dump(data: bytes, base: int, width: int, collapse: bool = False) -> str:
     lines = []
+    zero_run = 0
     for i in range(0, len(data), width):
         chunk = data[i : i + width]
+        if collapse and not any(chunk):
+            zero_run += 1
+            if zero_run > 1:
+                if zero_run == 2:
+                    lines.append("*")
+                continue
+        else:
+            zero_run = 0
         hex_part = " ".join(f"{b:02x}" for b in chunk)
         hex_part = hex_part.ljust(width * 3 - 1)
         text = "".join(chr(b) if b in PRINTABLE else "." for b in chunk)
@@ -46,6 +56,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--offset", type=number, default=0)
     parser.add_argument("--length", type=number, default=None)
     parser.add_argument("--width", type=int, default=16)
+    parser.add_argument(
+        "--collapse",
+        action="store_true",
+        help="replace repeated all-zero lines with a single *",
+    )
     args = parser.parse_args(argv)
 
     if args.width <= 0:
@@ -67,7 +82,7 @@ def main(argv: list[str]) -> int:
         handle.seek(args.offset)
         data = handle.read(length)
 
-    print(dump(data, args.offset, args.width))
+    print(dump(data, args.offset, args.width, collapse=args.collapse))
     return 0
 
 
