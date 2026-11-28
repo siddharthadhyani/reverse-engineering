@@ -375,6 +375,31 @@ class StringsTests(TempFileTest):
         self.assertNotIn("alpha", result.stdout)
 
 
+class EntropyMapTests(TempFileTest):
+    def test_maps_a_hole_next_to_random_data(self) -> None:
+        path = self.write("blob.bin", b"\x00" * 0x1000 + bytes(range(256)) * 16)
+        result = run("entropy_map.py", str(path), "--block", "0x1000", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["block"], 0x1000)
+        self.assertAlmostEqual(report["blocks"][0]["entropy"], 0.0, places=3)
+        self.assertAlmostEqual(report["blocks"][1]["entropy"], 8.0, places=3)
+        self.assertAlmostEqual(report["max"], 8.0, places=3)
+
+    def test_threshold_hides_calm_blocks(self) -> None:
+        path = self.write("blob.bin", b"\x00" * 0x1000 + bytes(range(256)) * 16)
+        result = run("entropy_map.py", str(path), "--block", "0x1000", "--threshold", "7")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("0x00000000", result.stdout)
+        self.assertIn("0x00001000", result.stdout)
+
+    def test_rejects_empty_file(self) -> None:
+        path = self.write("empty.bin", b"")
+        result = run("entropy_map.py", str(path))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("empty file", result.stderr)
+
+
 class HexdumpTests(TempFileTest):
     def test_dump_matches_offsets(self) -> None:
         path = self.write("data.bin", bytes(range(32)))
