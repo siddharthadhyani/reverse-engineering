@@ -8,6 +8,7 @@ counts as printable.
 Usage:
     python3 scripts/strings_extract.py sample.bin --min-length 6
     python3 scripts/strings_extract.py sample.bin --utf16 --grep token
+    python3 scripts/strings_extract.py sample.bin --unique --min-length 6
 """
 
 from __future__ import annotations
@@ -52,6 +53,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--min-length", type=int, default=4)
     parser.add_argument("--utf16", action="store_true", help="also extract UTF-16LE")
     parser.add_argument("--grep", help="only print strings containing this text")
+    parser.add_argument(
+        "--unique",
+        action="store_true",
+        help="collapse duplicates, keeping the first offset and a count",
+    )
     args = parser.parse_args(argv)
 
     data = args.file.read_bytes()
@@ -60,12 +66,26 @@ def main(argv: list[str]) -> int:
         hits += utf16_runs(data, args.min_length)
     hits.sort()
 
+    if args.grep:
+        needle = args.grep.lower()
+        hits = [(offset, text) for offset, text in hits if needle in text.lower()]
+
     shown = 0
-    for offset, text in hits:
-        if args.grep and args.grep.lower() not in text.lower():
-            continue
-        print(f"0x{offset:08x}  {text}")
-        shown += 1
+    if args.unique:
+        first: dict[str, list[int]] = {}
+        for offset, text in hits:
+            if text in first:
+                first[text][1] += 1
+            else:
+                first[text] = [offset, 1]
+        for text, (offset, count) in sorted(first.items(), key=lambda item: item[1][0]):
+            suffix = f"  (x{count})" if count > 1 else ""
+            print(f"0x{offset:08x}  {text}{suffix}")
+            shown += 1
+    else:
+        for offset, text in hits:
+            print(f"0x{offset:08x}  {text}")
+            shown += 1
 
     print(f"\n{shown} string(s) from {len(data)} bytes", file=sys.stderr)
     return 0

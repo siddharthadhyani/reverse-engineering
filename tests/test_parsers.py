@@ -251,6 +251,33 @@ class HistogramTests(TempFileTest):
         self.assertIn("8.000 bits/byte", result.stdout)
 
 
+class StringsTests(TempFileTest):
+    def test_finds_ascii_strings_with_offsets(self) -> None:
+        path = self.write("blob.bin", b"\x00\x00token one\x00\x00")
+        result = run("strings_extract.py", str(path), "--min-length", "4")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("0x00000002  token one", result.stdout)
+
+    def test_unique_collapses_duplicates(self) -> None:
+        path = self.write(
+            "blob.bin", b"token one\x00token one\x00token two\x00"
+        )
+        result = run("strings_extract.py", str(path), "--unique")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertIn("token one  (x2)", lines[0])
+        self.assertIn("0x00000000", lines[0])
+        self.assertIn("token two", lines[1])
+
+    def test_grep_filters_before_counting(self) -> None:
+        path = self.write("blob.bin", b"alpha\x00beta\x00")
+        result = run("strings_extract.py", str(path), "--grep", "bet")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("beta", result.stdout)
+        self.assertNotIn("alpha", result.stdout)
+
+
 class HexdumpTests(TempFileTest):
     def test_dump_matches_offsets(self) -> None:
         path = self.write("data.bin", bytes(range(32)))
