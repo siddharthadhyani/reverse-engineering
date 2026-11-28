@@ -174,6 +174,64 @@ def build_pe32plus() -> bytes:
     return blob + b"\x00" * 0x200
 
 
+def build_pe32plus_imports() -> bytes:
+    """PE32+ with one import descriptor for KERNEL32.dll, laid out in .rdata.
+
+    Layout inside .rdata (RVA 0x2000, raw 0x600):
+        0x00  import descriptor
+        0x14  null descriptor
+        0x28  "KERNEL32.dll"
+        0x38  import lookup table (ILT)
+        0x50  import address table (IAT)
+        0x68  hint/name for ExitProcess
+        0x78  hint/name for Sleep
+    """
+    pe_offset = 0x80
+    opt_size = 0xF0
+    raw_rdata = 0x600
+
+    dos = bytearray(pe_offset)
+    dos[0:2] = b"MZ"
+    struct.pack_into("<I", dos, 0x3C, pe_offset)
+
+    coff = struct.pack("<HHIIIHH", 0x8664, 2, 0x60000000, 0, 0, opt_size, 0x0022)
+
+    optional = bytearray(opt_size)
+    struct.pack_into("<H", optional, 0, 0x20B)
+    struct.pack_into("<I", optional, 16, 0x1000)        # AddressOfEntryPoint
+    struct.pack_into("<Q", optional, 24, 0x140000000)   # ImageBase
+    struct.pack_into("<I", optional, 108, 16)          # NumberOfRvaAndSizes
+    struct.pack_into("<I", optional, 120, 0x2000)      # import directory RVA
+    struct.pack_into("<I", optional, 124, 0x28)        # import directory size
+
+    sections = b""
+    for name, vsize, vaddr, rawsize, rawptr, chars in (
+        (b".text", 0x200, 0x1000, 0x200, 0x400, 0x60000020),
+        (b".rdata", 0x200, 0x2000, 0x200, 0x600, 0x40000040),
+    ):
+        sections += struct.pack(
+            "<8sIIIIIIHHI", name, vsize, vaddr, rawsize, rawptr, 0, 0, 0, 0, chars
+        )
+
+    rdata = bytearray(0x200)
+    struct.pack_into("<IIIII", rdata, 0x00, 0x2038, 0, 0, 0x2028, 0x2050)
+    rdata[0x28 : 0x28 + len(b"KERNEL32.dll\x00")] = b"KERNEL32.dll\x00"
+    struct.pack_into("<QQQ", rdata, 0x38, 0x2068, 0x2078, 0)
+    struct.pack_into("<QQQ", rdata, 0x50, 0x2068, 0x2078, 0)
+    struct.pack_into("<H", rdata, 0x68, 0)              # hint
+    rdata[0x6A : 0x6A + len(b"ExitProcess\x00")] = b"ExitProcess\x00"
+    struct.pack_into("<H", rdata, 0x78, 1)              # hint
+    rdata[0x7A : 0x7A + len(b"Sleep\x00")] = b"Sleep\x00"
+
+    headers = bytes(dos) + b"PE\x00\x00" + coff + bytes(optional) + sections
+    blob = bytearray(headers)
+    blob += b"\x00" * (0x400 - len(blob))   # pad to the first raw section
+    blob += b"\x00" * 0x200                # .text
+    assert len(blob) == raw_rdata
+    blob += rdata
+    return bytes(blob)
+
+
 def build_pe32() -> bytes:
     """PE32 (32-bit) twin of build_pe32plus.
 

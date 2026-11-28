@@ -18,7 +18,13 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fixtures import build_elf32, build_elf64, build_pe32, build_pe32plus  # noqa: E402
+from fixtures import (  # noqa: E402
+    build_elf32,
+    build_elf64,
+    build_pe32,
+    build_pe32plus,
+    build_pe32plus_imports,
+)
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 
@@ -207,6 +213,33 @@ class PeHeaderTests(TempFileTest):
         self.assertEqual(result.returncode, 1)
         self.assertIn("no PE signature", result.stderr)
 
+
+class PeImportTests(TempFileTest):
+    def test_resolves_dll_and_functions(self) -> None:
+        path = self.write("imports.exe", build_pe32plus_imports())
+        result = run("pe_imports.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("KERNEL32.dll  (2 functions)", result.stdout)
+        self.assertIn("ExitProcess", result.stdout)
+        self.assertIn("Sleep", result.stdout)
+        self.assertIn("2 import(s) from 1 DLL(s)", result.stderr)
+
+    def test_json_keeps_structure(self) -> None:
+        path = self.write("imports.exe", build_pe32plus_imports())
+        result = run("pe_imports.py", str(path), "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        table = json.loads(result.stdout)
+        self.assertEqual(table[0]["dll"], "KERNEL32.dll")
+        self.assertEqual(
+            [func["name"] for func in table[0]["functions"]],
+            ["ExitProcess", "Sleep"],
+        )
+
+    def test_empty_directory_is_reported(self) -> None:
+        path = self.write("plain.exe", build_pe32plus())
+        result = run("pe_imports.py", str(path))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no imports", result.stderr)
 
 class MachoTests(TempFileTest):
     def test_rejects_unknown_magic(self) -> None:
