@@ -23,6 +23,10 @@ jobs:
             os: ubuntu-22.04
           - python-version: "3.12"
             os: ubuntu-24.04
+          # macOS is where most of these notes were written; the scripts have
+          # no OS-specific code, and this job proves it stays that way.
+          - python-version: "3.12"
+            os: macos-14
 
     steps:
       - uses: actions/checkout@v4
@@ -32,5 +36,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       # The tests build synthetic ELF/PE fixtures, so nothing extra to install.
+      - name: Compile every script
+        run: make check
+
       - name: Run test suite
         run: make test
