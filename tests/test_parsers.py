@@ -24,6 +24,7 @@ from fixtures import (  # noqa: E402
     build_pe32,
     build_pe32plus,
     build_pe32plus_imports,
+    build_macho64_arm64,
 )
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
@@ -242,6 +243,24 @@ class PeImportTests(TempFileTest):
         self.assertIn("no imports", result.stderr)
 
 class MachoTests(TempFileTest):
+    def test_describes_thin_arm64_slice(self) -> None:
+        path = self.write("fixture.macho", build_macho64_arm64())
+        result = run("macho_header.py", str(path), "--sections")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("arm64", result.stdout)
+        self.assertIn("EXECUTE", result.stdout)
+        self.assertIn("MH_PIE", result.stdout)
+        self.assertIn("entry point file offset 0x1000", result.stdout)
+        self.assertIn("segment __TEXT", result.stdout)
+        self.assertIn("section __text", result.stdout)
+
+    def test_sections_are_hidden_by_default(self) -> None:
+        path = self.write("fixture.macho", build_macho64_arm64())
+        result = run("macho_header.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("segment __TEXT", result.stdout)
+        self.assertNotIn("section __text", result.stdout)
+
     def test_rejects_unknown_magic(self) -> None:
         path = self.write("fake.macho", b"NOTM" + b"\x00" * 64)
         result = run("macho_header.py", str(path))

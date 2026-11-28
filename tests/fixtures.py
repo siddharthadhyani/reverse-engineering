@@ -78,6 +78,45 @@ def build_elf64(with_segments: bool = False) -> bytes:
     return bytes(blob)
 
 
+def build_macho64_arm64() -> bytes:
+    """Thin 64-bit arm64 Mach-O: one LC_SEGMENT_64 with one section, LC_MAIN.
+
+    Macs are the machine most of these notes were written on, and the only
+    Mach-O fixture until now was a file the parser had to reject.
+    """
+    seg_size = 72 + 80          # segment_command_64 plus one section_64
+    main_size = 24
+    sizeofcmds = seg_size + main_size
+
+    header = struct.pack(
+        "<IiiIIIII",
+        0xFEEDFACF,   # MH_MAGIC_64
+        0x0100000C,   # CPU_TYPE_ARM64
+        0,            # cpusubtype
+        2,            # MH_EXECUTE
+        2,            # ncmds
+        sizeofcmds,
+        0x00200085,   # MH_PIE | MH_NOUNDEFS | MH_TWOLEVEL
+        0,
+    )
+
+    seg = bytearray(seg_size)
+    struct.pack_into("<II", seg, 0, 0x19, seg_size)          # LC_SEGMENT_64
+    seg[8:24] = b"__TEXT".ljust(16, b"\x00")
+    struct.pack_into("<QQQQ", seg, 24, 0x100000000, 0x4000, 0, 0x4000)
+    struct.pack_into("<iiII", seg, 56, 5, 5, 1, 0)            # r-x, 1 section
+
+    sect = bytearray(80)
+    sect[0:16] = b"__text".ljust(16, b"\x00")
+    sect[16:32] = b"__TEXT".ljust(16, b"\x00")
+    struct.pack_into("<QQ", sect, 32, 0x100001000, 0x20)      # addr, size
+    struct.pack_into("<I", sect, 48, 0x1000)                 # file offset
+    seg[72:] = sect
+
+    entry = struct.pack("<IIQQ", 0x80000028, main_size, 0x1000, 0)  # LC_MAIN
+    return bytes(header) + bytes(seg) + entry
+
+
 def build_elf32() -> bytes:
     """Same shape as build_elf64, but with the narrow 32-bit layouts.
 
