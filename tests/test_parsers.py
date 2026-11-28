@@ -184,6 +184,17 @@ class SearchTests(TempFileTest):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("[hello reverse engin", result.stdout)
 
+    def test_context_hex_prints_window_bytes(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run(
+            "search_bytes.py", str(path), "--ascii", "reverse",
+            "--context", "4", "--context-hex",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertTrue(lines[0].startswith("0x"))
+        self.assertIn("6c6c6f20", lines[1])   # "llo " before the hit
+
     def test_hex_wildcards_match_any_byte(self) -> None:
         path = self.write("data.bin", b"\x48\x8b\x00\x24" + b"\x00" * 8 + b"\x48\x8b\x55\x24")
         result = run("search_bytes.py", str(path), "--hex", "48 8b ?? 24")
