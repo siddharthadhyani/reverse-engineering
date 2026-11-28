@@ -120,6 +120,34 @@ class ElfSymbolTests(TempFileTest):
         self.assertNotIn("main", result.stdout)
 
 
+class ElfSegmentTests(TempFileTest):
+    def test_lists_load_and_stack_segments(self) -> None:
+        path = self.write("fixture.elf", build_elf64(with_segments=True))
+        result = run("elf_segments.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("LOAD", result.stdout)
+        self.assertIn("r-x", result.stdout)
+        self.assertIn("GNU_STACK", result.stdout)
+        self.assertIn("LOAD          r-x", result.stdout)
+
+    def test_absent_program_headers_are_reported(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("elf_segments.py", str(path))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("no program header table", result.stderr)
+
+    def test_flags_writable_executable_load(self) -> None:
+        path = self.write("fixture.elf", build_elf64(with_segments=True))
+        result = run("elf_segments.py", str(path), "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        segments = json.loads(result.stdout)
+        self.assertEqual(segments[0]["type"], "LOAD")
+        self.assertEqual(segments[0]["permissions"], "r-x")
+        self.assertEqual(segments[0]["vaddr"], 0x1000)
+        self.assertEqual(segments[1]["type"], "GNU_STACK")
+        self.assertEqual(segments[1]["permissions"], "rw-")
+
+
 class EntropyTests(TempFileTest):
     def test_flags_high_entropy_block(self) -> None:
         path = self.write("fixture.elf", build_elf64())

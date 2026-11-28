@@ -10,7 +10,8 @@ from __future__ import annotations
 import struct
 
 
-def build_elf64() -> bytes:
+def build_elf64(with_segments: bool = False) -> bytes:
+    """Synthetic ELF64. Set with_segments to add a PT_LOAD and PT_GNU_STACK."""
     names = b"\x00.text\x00.rodata\x00.dynsym\x00.dynstr\x00.shstrtab\x00"
     name_offsets = {"text": 1, "rodata": 7, "dynsym": 15, "dynstr": 23, "shstr": 31}
 
@@ -31,7 +32,9 @@ def build_elf64() -> bytes:
     ]
 
     offsets: dict[str, int] = {}
-    cursor = 0x40
+    phnum = 2 if with_segments else 0
+    phoff = 0x40 if with_segments else 0
+    cursor = 0x40 + phnum * 56
     for key, blob in layout:
         cursor = (cursor + 7) & ~7
         offsets[key] = cursor
@@ -54,10 +57,18 @@ def build_elf64() -> bytes:
 
     ident = b"\x7fELF" + bytes([2, 1, 1, 0]) + b"\x00" * 8
     header = ident + struct.pack(
-        "<HHIQQQIHHHHHH", 2, 0x3E, 1, 0x1000, 0, shoff, 0, 64, 0, 0, 64, 6, 5
+        "<HHIQQQIHHHHHH", 2, 0x3E, 1, 0x1000, phoff, shoff, 0, 64, 56, phnum, 64, 6, 5
     )
 
     blob = bytearray(header)
+    if with_segments:
+        # PT_LOAD, PF_R|PF_X, and PT_GNU_STACK, PF_R|PF_W.
+        blob += struct.pack(
+            "<IIQQQQQQ", 1, 5, 0x40, 0x1000, 0x1000, 0x200, 0x200, 0x1000
+        )
+        blob += struct.pack(
+            "<IIQQQQQQ", 0x6474E551, 6, 0, 0, 0, 0, 0, 16
+        )
     for key, data in layout:
         blob += b"\x00" * (offsets[key] - len(blob))
         blob += data
