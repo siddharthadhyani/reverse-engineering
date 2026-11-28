@@ -16,6 +16,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import struct
 import sys
@@ -87,6 +88,7 @@ def main(argv: list[str]) -> int:
         default=0,
         help="ignore sections smaller than this many bytes",
     )
+    parser.add_argument("--json", action="store_true", help="emit JSON")
     args = parser.parse_args(argv)
 
     sections, data = load_sections(args.binary)
@@ -108,6 +110,19 @@ def main(argv: list[str]) -> int:
         rows.append((score, sec))
 
     rows.sort(reverse=True)
+    if args.json:
+        print(
+            json.dumps(
+                [
+                    {"section": sec["name"], "size": sec["size"],
+                     "entropy": round(score, 6)}
+                    for score, sec in rows
+                ],
+                indent=2,
+            )
+        )
+        return 0
+
     print(f"{'section':<22}{'size':>10}  {'entropy':>7}")
     for score, sec in rows:
         print(f"{sec['name'][:22]:<22}{sec['size']:>10}  {score:>7.3f}")

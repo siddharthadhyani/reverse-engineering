@@ -111,6 +111,17 @@ class EntropyTests(TempFileTest):
         self.assertIn(".text", result.stdout)
         self.assertIn("entropy", result.stdout)
 
+    def test_json_lists_sections_in_entropy_order(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("section_entropy.py", str(path), "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = json.loads(result.stdout)
+        self.assertTrue(rows)
+        names = [row["section"] for row in rows]
+        self.assertIn(".text", names)
+        scores = [row["entropy"] for row in rows]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+
     def test_min_size_drops_small_sections(self) -> None:
         path = self.write("fixture.elf", build_elf64())
         result = run("section_entropy.py", str(path), "--min-size", "0x1000")
