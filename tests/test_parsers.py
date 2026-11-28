@@ -270,6 +270,25 @@ class StringsTests(TempFileTest):
         self.assertIn("0x00000000", lines[0])
         self.assertIn("token two", lines[1])
 
+    def test_encoding_choice_limits_scan(self) -> None:
+        wide = "secret".encode("utf-16-le")
+        path = self.write("blob.bin", b"plain\x00" + wide + b"\x00\x00")
+        only_wide = run("strings_extract.py", str(path), "--encoding", "utf16")
+        self.assertEqual(only_wide.returncode, 0, only_wide.stderr)
+        self.assertIn("secret", only_wide.stdout)
+        self.assertNotIn("plain", only_wide.stdout)
+
+        both = run("strings_extract.py", str(path), "--utf16")
+        self.assertEqual(both.returncode, 0, both.stderr)
+        self.assertIn("plain", both.stdout)
+        self.assertIn("secret", both.stdout)
+
+    def test_rejects_zero_min_length(self) -> None:
+        path = self.write("blob.bin", b"abc")
+        result = run("strings_extract.py", str(path), "--min-length", "0")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("--min-length", result.stderr)
+
     def test_grep_filters_before_counting(self) -> None:
         path = self.write("blob.bin", b"alpha\x00beta\x00")
         result = run("strings_extract.py", str(path), "--grep", "bet")

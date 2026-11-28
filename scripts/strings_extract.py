@@ -7,7 +7,7 @@ counts as printable.
 
 Usage:
     python3 scripts/strings_extract.py sample.bin --min-length 6
-    python3 scripts/strings_extract.py sample.bin --utf16 --grep token
+    python3 scripts/strings_extract.py sample.bin --encoding both --grep token
     python3 scripts/strings_extract.py sample.bin --unique --min-length 6
 """
 
@@ -51,7 +51,17 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", type=Path)
     parser.add_argument("--min-length", type=int, default=4)
-    parser.add_argument("--utf16", action="store_true", help="also extract UTF-16LE")
+    parser.add_argument(
+        "--encoding",
+        choices=("ascii", "utf16", "both"),
+        default="ascii",
+        help="which encodings to scan (default: ascii)",
+    )
+    parser.add_argument(
+        "--utf16",
+        action="store_true",
+        help="shorthand for --encoding both",
+    )
     parser.add_argument("--grep", help="only print strings containing this text")
     parser.add_argument(
         "--unique",
@@ -60,9 +70,16 @@ def main(argv: list[str]) -> int:
     )
     args = parser.parse_args(argv)
 
+    if args.min_length < 1:
+        print("error: --min-length must be at least 1", file=sys.stderr)
+        return 1
+
     data = args.file.read_bytes()
-    hits = ascii_runs(data, args.min_length)
-    if args.utf16:
+    encodings = {"both"} if args.utf16 else {args.encoding}
+    hits: list[tuple[int, str]] = []
+    if encodings & {"ascii", "both"}:
+        hits += ascii_runs(data, args.min_length)
+    if encodings & {"utf16", "both"}:
         hits += utf16_runs(data, args.min_length)
     hits.sort()
 
