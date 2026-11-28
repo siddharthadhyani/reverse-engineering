@@ -111,6 +111,12 @@ class EntropyTests(TempFileTest):
         self.assertIn(".text", result.stdout)
         self.assertIn("entropy", result.stdout)
 
+    def test_min_size_drops_small_sections(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("section_entropy.py", str(path), "--min-size", "0x1000")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(".text", result.stdout)
+
     def test_threshold_filters_everything(self) -> None:
         path = self.write("fixture.elf", build_elf64())
         result = run("section_entropy.py", str(path), "--threshold", "7.99")

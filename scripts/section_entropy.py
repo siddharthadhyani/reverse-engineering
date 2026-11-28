@@ -81,6 +81,12 @@ def main(argv: list[str]) -> int:
         default=None,
         help="only list sections at or above this entropy",
     )
+    parser.add_argument(
+        "--min-size",
+        type=lambda text: int(text, 0),
+        default=0,
+        help="ignore sections smaller than this many bytes",
+    )
     args = parser.parse_args(argv)
 
     sections, data = load_sections(args.binary)
@@ -91,6 +97,9 @@ def main(argv: list[str]) -> int:
     rows = []
     for sec in sections:
         if sec["type"] == SHT_NOBITS or sec["size"] == 0:
+            continue
+        # Tiny sections are noise: a 20-byte section can score 8.0 by chance.
+        if sec["size"] < args.min_size:
             continue
         blob = data[sec["offset"] : sec["offset"] + sec["size"]]
         score = shannon(blob)
