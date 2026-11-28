@@ -66,6 +66,8 @@ def read_sections(data: bytes, header: dict, is64: bool) -> list[dict]:
     if not offset or not count:
         return []
 
+    # ELF64 section headers are 64 bytes, ELF32 ones are 40: the address and
+    # offset fields are half the width, so the field offsets differ.
     fmt = "<IIQQQQIIQQ" if is64 else "<IIIIIIIIII"
     raw = [struct.unpack_from(fmt, data, offset + i * entsize) for i in range(count)]
 

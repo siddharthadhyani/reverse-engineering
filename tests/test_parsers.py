@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from fixtures import build_elf64, build_pe32plus  # noqa: E402
+from fixtures import build_elf32, build_elf64, build_pe32, build_pe32plus  # noqa: E402
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 
@@ -54,6 +54,16 @@ class ElfHeaderTests(TempFileTest):
         self.assertIn("x86-64", result.stdout)
         self.assertIn("entry       0x1000", result.stdout)
         self.assertIn(".rodata", result.stdout)
+        self.assertIn("PROGBITS", result.stdout)
+
+    def test_reads_synthetic_elf32(self) -> None:
+        """The 32-bit path uses 40-byte section entries, not 64-byte ones."""
+        path = self.write("fixture32.elf", build_elf32())
+        result = run("elf_header.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("32-bit, little-endian", result.stdout)
+        self.assertIn("x86\n", result.stdout)
+        self.assertIn(".text", result.stdout)
         self.assertIn("PROGBITS", result.stdout)
 
     def test_rejects_non_elf(self) -> None:
@@ -105,6 +115,16 @@ class PeHeaderTests(TempFileTest):
         self.assertIn("entry RVA 0x1000", result.stdout)
         self.assertIn(".rdata", result.stdout)
         self.assertIn("MEM_EXECUTE", result.stdout)
+
+    def test_reads_synthetic_pe32(self) -> None:
+        """PE32 keeps the data directories at a different offset than PE32+."""
+        path = self.write("fixture32.exe", build_pe32())
+        result = run("pe_header.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("format      PE32\n", result.stdout)
+        self.assertIn("x86\n", result.stdout)
+        self.assertIn("image base  0x400000", result.stdout)
+        self.assertIn("import@0x2000", result.stdout)
 
     def test_rejects_missing_pe_signature(self) -> None:
         path = self.write("fake.exe", b"MZ" + b"\x00" * 0x200)

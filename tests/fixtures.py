@@ -67,6 +67,70 @@ def build_elf64() -> bytes:
     return bytes(blob)
 
 
+def build_elf32() -> bytes:
+    """Same shape as build_elf64, but with the narrow 32-bit layouts.
+
+    The two classes differ in more than field width: ELF32 symbol entries put
+    st_value before st_info, so a parser that reuses the 64-bit field order
+    silently reports garbage values here.
+    """
+    names = b"\x00.text\x00.rodata\x00.dynsym\x00.dynstr\x00.shstrtab\x00"
+    name_offsets = {"text": 1, "rodata": 7, "dynsym": 15, "dynstr": 23, "shstr": 31}
+
+    text = bytes.fromhex("5589e5b8010000005dc3") + b"\x90" * 0x10
+    rodata = b"hello reverse engineering\x00" + b"\x00" * 7
+    dynstr = b"\x00puts\x00main\x00"
+    # Elf32_Sym: st_name, st_value, st_size, st_info, st_other, st_shndx
+    dynsym = struct.pack("<IIIBBH", 0, 0, 0, 0, 0, 0)
+    dynsym += struct.pack("<IIIBBH", 1, 0, 0, 0x12, 0, 0)       # GLOBAL FUNC, undef
+    dynsym += struct.pack("<IIIBBH", 6, 0x1000, 0x20, 0x12, 0, 1)  # GLOBAL FUNC, .text
+
+    layout: list[tuple[str, bytes]] = [
+        ("text", text),
+        ("rodata", rodata),
+        ("dynsym", dynsym),
+        ("dynstr", dynstr),
+        ("shstr", names),
+    ]
+
+    offsets: dict[str, int] = {}
+    cursor = 0x34  # sizeof(Elf32_Ehdr)
+    for key, blob in layout:
+        cursor = (cursor + 3) & ~3
+        offsets[key] = cursor
+        cursor += len(blob)
+    shoff = (cursor + 3) & ~3
+
+    def shdr(name: int, stype: int, flags: int, addr: int, off: int, size: int,
+             link: int = 0, info: int = 0, align: int = 1, entsize: int = 0) -> bytes:
+        return struct.pack("<IIIIIIIIII", name, stype, flags, addr, off, size,
+                           link, info, align, entsize)
+
+    sections = [
+        shdr(0, 0, 0, 0, 0, 0),
+        shdr(name_offsets["text"], 1, 0x6, 0x1000, offsets["text"], len(text), 0, 0, 4, 0),
+        shdr(name_offsets["rodata"], 1, 0x2, 0x2000, offsets["rodata"], len(rodata)),
+        shdr(name_offsets["dynsym"], 11, 0x2, 0x2000, offsets["dynsym"], len(dynsym),
+             4, 1, 4, 16),
+        shdr(name_offsets["dynstr"], 3, 0x2, 0x2000, offsets["dynstr"], len(dynstr)),
+        shdr(name_offsets["shstr"], 3, 0, 0, offsets["shstr"], len(names)),
+    ]
+
+    ident = b"\x7fELF" + bytes([1, 1, 1, 0]) + b"\x00" * 8
+    header = ident + struct.pack(
+        "<HHIIIIIHHHHHH", 2, 0x03, 1, 0x1000, 0, shoff, 0, 52, 0, 0, 40, 6, 5
+    )
+
+    blob = bytearray(header)
+    for key, data in layout:
+        blob += b"\x00" * (offsets[key] - len(blob))
+        blob += data
+    blob += b"\x00" * (shoff - len(blob))
+    for section in sections:
+        blob += section
+    return bytes(blob)
+
+
 def build_pe32plus() -> bytes:
     pe_offset = 0x80
     opt_size = 0xF0
@@ -81,8 +145,48 @@ def build_pe32plus() -> bytes:
     struct.pack_into("<H", optional, 0, 0x20B)
     struct.pack_into("<I", optional, 16, 0x1000)   # AddressOfEntryPoint
     struct.pack_into("<Q", optional, 24, 0x140000000)  # ImageBase
-    struct.pack_into("<I", optional, 112, 0x2000)  # import directory RVA
-    struct.pack_into("<I", optional, 116, 0x40)    # import directory size
+    # Data directories start at optional header offset 112 for PE32+. Index 1
+    # is the import directory, so it sits at 112 + 1 * 8.
+    struct.pack_into("<I", optional, 120, 0x2000)  # import directory RVA
+    struct.pack_into("<I", optional, 124, 0x40)    # import directory size
+
+    sections = b""
+    for name, vsize, vaddr, rawsize, rawptr, chars in (
+        (b".text", 0x200, 0x1000, 0x200, 0x400, 0x60000020),
+        (b".rdata", 0x100, 0x2000, 0x200, 0x600, 0x40000040),
+    ):
+        sections += struct.pack(
+            "<8sIIIIIIHHI", name, vsize, vaddr, rawsize, rawptr, 0, 0, 0, 0, chars
+        )
+
+    blob = bytes(dos) + b"PE\x00\x00" + coff + bytes(optional) + sections
+    return blob + b"\x00" * 0x200
+
+
+def build_pe32() -> bytes:
+    """PE32 (32-bit) twin of build_pe32plus.
+
+    The optional header is shorter and ImageBase is four bytes, so the data
+    directories sit at a different offset: a parser that hardcodes the PE32+
+    layout reads the directory block past the end of the header.
+    """
+    pe_offset = 0x80
+    opt_size = 0xE0
+
+    dos = bytearray(pe_offset)
+    dos[0:2] = b"MZ"
+    struct.pack_into("<I", dos, 0x3C, pe_offset)
+
+    coff = struct.pack("<HHIIIHH", 0x14C, 2, 0x60000000, 0, 0, opt_size, 0x0102)
+
+    optional = bytearray(opt_size)
+    struct.pack_into("<H", optional, 0, 0x10B)
+    struct.pack_into("<I", optional, 16, 0x1000)       # AddressOfEntryPoint
+    struct.pack_into("<I", optional, 28, 0x00400000)   # ImageBase
+    struct.pack_into("<I", optional, 92, 16)           # NumberOfRvaAndSizes
+    # Directories start at 96 for PE32; index 1 is the import directory.
+    struct.pack_into("<I", optional, 104, 0x2000)      # import directory RVA
+    struct.pack_into("<I", optional, 108, 0x40)        # import directory size
 
     sections = b""
     for name, vsize, vaddr, rawsize, rawptr, chars in (
