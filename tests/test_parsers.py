@@ -82,6 +82,18 @@ class ElfSymbolTests(TempFileTest):
         self.assertIn("main", result.stdout)
         self.assertIn("dynsym", result.stdout)
 
+    def test_reads_elf32_symbols(self) -> None:
+        """Elf32_Sym puts st_value before st_info; the 64-bit order is wrong here."""
+        path = self.write("fixture32.elf", build_elf32())
+        result = run("elf_symbols.py", str(path))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("main", result.stdout)
+        self.assertIn("FUNC", result.stdout)
+        self.assertIn("GLOBAL", result.stdout)
+        # main is defined at 0x1000 with size 0x20; a 64-bit read order would
+        # report a zero value and a bogus bind nibble.
+        self.assertIn("1000     32  main", result.stdout)
+
     def test_undefined_filter(self) -> None:
         path = self.write("fixture.elf", build_elf64())
         result = run("elf_symbols.py", str(path), "--undefined")

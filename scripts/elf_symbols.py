@@ -51,10 +51,16 @@ def parse(data: bytes) -> tuple[list[dict], bool]:
 
         entry_size = sh_entsize or (24 if is64 else 16)
         count = sh_size // entry_size
-        symfmt = endian + ("IBBHQQ" if is64 else "IBBHII")
+        # Elf64_Sym is name, info, other, shndx, value, size; Elf32_Sym puts
+        # value and size before info. Reading 32-bit entries with the 64-bit
+        # order silently swaps the bind/type nibbles with the symbol value.
+        symfmt = endian + ("IBBHQQ" if is64 else "IIIBBH")
         for index in range(count):
             fields_sym = struct.unpack_from(symfmt, data, sh_offset + index * entry_size)
-            name_at, info, other, shndx, value, size = fields_sym
+            if is64:
+                name_at, info, other, shndx, value, size = fields_sym
+            else:
+                name_at, value, size, info, other, shndx = fields_sym
             end = strings.find(b"\x00", name_at)
             name = strings[name_at:end].decode("utf-8", "replace") if end > 0 else ""
             if not name:
