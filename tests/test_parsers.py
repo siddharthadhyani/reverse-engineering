@@ -83,6 +83,14 @@ class ElfSymbolTests(TempFileTest):
         self.assertIn("main", result.stdout)
         self.assertIn("dynsym", result.stdout)
 
+    def test_sort_by_size_puts_the_biggest_first(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("elf_symbols.py", str(path), "--sort", "size")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()[1:]
+        self.assertIn("main", lines[0])      # size 0x20
+        self.assertIn("puts", lines[1])      # size 0
+
     def test_reads_elf32_symbols(self) -> None:
         """Elf32_Sym puts st_value before st_info; the 64-bit order is wrong here."""
         path = self.write("fixture32.elf", build_elf32())

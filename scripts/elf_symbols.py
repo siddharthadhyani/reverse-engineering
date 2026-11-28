@@ -7,6 +7,7 @@ so comparing the two says how much was removed.
 Usage:
     python3 scripts/elf_symbols.py /bin/ls
     python3 scripts/elf_symbols.py libfoo.so --undefined
+    python3 scripts/elf_symbols.py libfoo.so --sort size
 """
 
 from __future__ import annotations
@@ -85,6 +86,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--undefined", action="store_true", help="only imports")
     parser.add_argument("--defined", action="store_true", help="only defined symbols")
     parser.add_argument("--grep", help="substring filter")
+    parser.add_argument(
+        "--sort",
+        choices=("name", "size", "value", "table"),
+        default="name",
+        help="order rows by name (undefined first), size, address or table",
+    )
     args = parser.parse_args(argv)
 
     symbols, is64 = parse(args.binary.read_bytes())
@@ -100,8 +107,15 @@ def main(argv: list[str]) -> int:
     if args.grep:
         selected = [s for s in selected if args.grep.lower() in s["name"].lower()]
 
+    order = {
+        "name": lambda s: (s["undef"], s["name"]),
+        "size": lambda s: (-s["size"], s["name"]),
+        "value": lambda s: (s["value"], s["name"]),
+        "table": lambda s: (s["table"], s["name"]),
+    }[args.sort]
+
     print(f"{'table':<8}{'bind':<8}{'type':<9}{'value':>12}{'size':>7}  name")
-    for sym in sorted(selected, key=lambda s: (s["undef"], s["name"])):
+    for sym in sorted(selected, key=order):
         print(
             f"{sym['table']:<8}{sym['bind']:<8}{sym['type']:<9}"
             f"{sym['value']:>12x}{sym['size']:>7}  {sym['name']}"
