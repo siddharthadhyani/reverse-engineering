@@ -56,6 +56,49 @@ The 32-bit layout is the same sequence with narrower fields (`e_entry`,
 Stripped binaries drop `.symtab` and keep `.dynsym`, which is why you still see
 imported function names but no local ones.
 
+## Program header, 64-bit
+
+There are `e_phnum` entries of `e_phentsize` bytes at `e_phoff`. The 64-bit
+layout is:
+
+```c
+uint32_t p_type;    // 1 PT_LOAD, 2 PT_DYNAMIC, 3 PT_INTERP, 4 PT_NOTE
+uint32_t p_flags;   // 4 R, 2 W, 1 X
+uint64_t p_offset;  // file offset
+uint64_t p_vaddr;   // virtual address
+uint64_t p_paddr;   // physical address, usually irrelevant
+uint64_t p_filesz;  // bytes on disk
+uint64_t p_memsz;   // bytes in memory
+uint64_t p_align;
+```
+
+In ELF32 the same fields appear in a different order: `p_type`, `p_offset`,
+`p_vaddr`, `p_paddr`, `p_filesz`, `p_memsz`, `p_flags`, `p_align`. `p_flags`
+ends up near the end rather than in second place, so a 64-bit format string
+applied to a 32-bit file reads permissions from the middle of an address.
+
+| `p_type` | Meaning |
+| --- | --- |
+| `PT_LOAD` | mapped from file; the only kind that contains code or data |
+| `PT_DYNAMIC` | the `.dynamic` array: needed libraries, `DT_INIT`, `DT_NEEDED` |
+| `PT_INTERP` | path of the dynamic loader (`ld-linux-x86-64.so.2`) |
+| `PT_NOTE` | notes: build ID, GNU ABI tags |
+| `PT_PHDR` | describes the program header table itself |
+| `PT_GNU_STACK` | stack permissions; `RWX` here means an executable stack |
+| `PT_GNU_RELRO` | region made read-only after relocation |
+
+`p_filesz` smaller than `p_memsz` is normal and meaningful: the difference is
+zero-filled `.bss`-style memory with no file image. `p_filesz` larger than
+`p_memsz` is a malformation, and some packers use it to smuggle data past a
+loader that trusts one size and a scanner that trusts the other.
+
+A `PT_LOAD` that is both writable and executable is worth a second look; the
+shell checks for it:
+
+```bash
+python3 scripts/elf_segments.py ./sample
+```
+
 ## Section header, 64-bit
 
 ```c
