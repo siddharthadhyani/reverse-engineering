@@ -10,6 +10,7 @@ Run with:
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 import tempfile
@@ -179,6 +180,16 @@ class HistogramTests(TempFileTest):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("entropy     0.000", result.stdout)
         self.assertIn("100.00%", result.stdout)
+
+    def test_json_output_is_parseable(self) -> None:
+        path = self.write("random.bin", bytes(range(256)) * 4)
+        result = run("byte_histogram.py", str(path), "--json", "--top", "3")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["size"], 1024)
+        self.assertEqual(report["distinct"], 256)
+        self.assertAlmostEqual(report["entropy"], 8.0, places=3)
+        self.assertEqual(len(report["top"]), 3)
 
     def test_random_data_is_high_entropy(self) -> None:
         path = self.write("random.bin", bytes(range(256)) * 16)

@@ -8,11 +8,13 @@ the usual signature of an embedded archive or an encrypted blob.
 Usage:
     python3 scripts/byte_histogram.py sample.bin
     python3 scripts/byte_histogram.py sample.bin --top 20 --sliding 0x1000
+    python3 scripts/byte_histogram.py sample.bin --json | jq .entropy
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import sys
 from collections import Counter
@@ -41,6 +43,11 @@ def main(argv: list[str]) -> int:
         default=None,
         help="also report entropy of each block of this size",
     )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="emit the same numbers as JSON, for triage scripts",
+    )
     args = parser.parse_args(argv)
 
     data = args.file.read_bytes()
@@ -49,21 +56,49 @@ def main(argv: list[str]) -> int:
         return 1
 
     counts = Counter(data)
-    print(f"file        {args.file} ({len(data)} bytes)")
-    print(f"entropy     {entropy(counts, len(data)):.3f} bits/byte "
+    total = len(data)
+
+    if args.json:
+        report: dict[str, object] = {
+            "file": str(args.file),
+            "size": total,
+            "entropy": round(entropy(counts, total), 6),
+            "distinct": len(counts),
+            "zeros": counts.get(0, 0),
+            "top": [
+                {"byte": value, "count": count, "share": count / total}
+                for value, count in counts.most_common(args.top)
+            ],
+        }
+        if args.sliding:
+            blocks = []
+            for start in range(0, total, args.sliding):
+                chunk = data[start : start + args.sliding]
+                blocks.append(
+                    {
+                        "offset": start,
+                        "entropy": round(entropy(Counter(chunk), len(chunk)), 6),
+                    }
+                )
+            report["blocks"] = blocks
+        print(json.dumps(report, indent=2))
+        return 0
+
+    print(f"file        {args.file} ({total} bytes)")
+    print(f"entropy     {entropy(counts, total):.3f} bits/byte "
           f"(max 8.000, {len(counts)} distinct values)")
-    print(f"zeros       {counts.get(0, 0)} ({counts.get(0, 0) / len(data):.1%})")
+    print(f"zeros       {counts.get(0, 0)} ({counts.get(0, 0) / total:.1%})")
 
     print(f"\n{'byte':<8}{'count':>10}{'share':>9}  histogram")
     for value, count in counts.most_common(args.top):
-        bar = "#" * max(1, round(40 * count / len(data)))
+        bar = "#" * max(1, round(40 * count / total))
         shown = chr(value) if 0x20 <= value <= 0x7E else "."
-        print(f"0x{value:02x} {shown:>3} {count:>10}{count / len(data):>9.2%}  {bar}")
+        print(f"0x{value:02x} {shown:>3} {count:>10}{count / total:>9.2%}  {bar}")
 
     if args.sliding:
         block = args.sliding
         print(f"\n{'offset':<10}{'entropy':>9}")
-        for start in range(0, len(data), block):
+        for start in range(0, total, block):
             chunk = data[start : start + block]
             print(f"0x{start:08x}{entropy(Counter(chunk), len(chunk)):>9.3f}")
     return 0
