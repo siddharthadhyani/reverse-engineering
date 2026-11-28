@@ -1,7 +1,7 @@
 PYTHON ?= python3
 SCRIPTS := $(sort $(wildcard scripts/*.py))
 
-.PHONY: all test check practice practice-opt clean
+.PHONY: all test check practice practice-opt practice-idioms clean
 
 all: check test practice
 
@@ -21,6 +21,10 @@ practice:
 # Release build: optimised and stripped, for comparing disassembly.
 practice-opt:
 	$(MAKE) -C practice opt
+
+# Second target: jump tables, byte loops and vectorised string code.
+practice-idioms:
+	$(MAKE) -C practice idioms idioms-opt
 
 clean:
 	rm -rf build
