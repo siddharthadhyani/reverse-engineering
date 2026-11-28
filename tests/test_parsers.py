@@ -184,6 +184,20 @@ class SearchTests(TempFileTest):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("[hello reverse engin", result.stdout)
 
+    def test_hex_wildcards_match_any_byte(self) -> None:
+        path = self.write("data.bin", b"\x48\x8b\x00\x24" + b"\x00" * 8 + b"\x48\x8b\x55\x24")
+        result = run("search_bytes.py", str(path), "--hex", "48 8b ?? 24")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("0x00000000", result.stdout)
+        self.assertIn("0x0000000c", result.stdout)
+        self.assertIn("2 match(es)", result.stderr)
+
+    def test_hex_literal_is_not_treated_as_regex(self) -> None:
+        path = self.write("data.bin", b"\x2e\x2e\x00" + b"\x41\x41")
+        result = run("search_bytes.py", str(path), "--hex", "2e 2e")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("1 match(es)", result.stderr)
+
     def test_missing_pattern_exits_one(self) -> None:
         path = self.write("fixture.elf", build_elf64())
         result = run("search_bytes.py", str(path), "--ascii", "definitely-absent")
