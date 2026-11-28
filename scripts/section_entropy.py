@@ -31,7 +31,9 @@ def shannon(data: bytes) -> float:
         return 0.0
     counts = Counter(data)
     total = len(data)
-    return -sum((n / total) * math.log2(n / total) for n in counts.values())
+    value = -sum((n / total) * math.log2(n / total) for n in counts.values())
+    # A single distinct value sums to -0.0, which formats as "-0.000".
+    return value if value > 0.0 else 0.0
 
 
 def load_sections(path: Path) -> tuple[list[dict], bytes]:
