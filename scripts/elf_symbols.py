@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import struct
 import sys
 from pathlib import Path
@@ -92,6 +93,7 @@ def main(argv: list[str]) -> int:
         default="name",
         help="order rows by name (undefined first), size, address or table",
     )
+    parser.add_argument("--json", action="store_true", help="emit JSON")
     args = parser.parse_args(argv)
 
     symbols, is64 = parse(args.binary.read_bytes())
@@ -113,6 +115,22 @@ def main(argv: list[str]) -> int:
         "value": lambda s: (s["value"], s["name"]),
         "table": lambda s: (s["table"], s["name"]),
     }[args.sort]
+
+    if args.json:
+        rows = [
+            {
+                "table": sym["table"],
+                "bind": sym["bind"],
+                "type": sym["type"],
+                "value": sym["value"],
+                "size": sym["size"],
+                "undefined": sym["undef"],
+                "name": sym["name"],
+            }
+            for sym in sorted(selected, key=order)
+        ]
+        print(json.dumps(rows, indent=2))
+        return 0
 
     print(f"{'table':<8}{'bind':<8}{'type':<9}{'value':>12}{'size':>7}  name")
     for sym in sorted(selected, key=order):

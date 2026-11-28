@@ -83,6 +83,15 @@ class ElfSymbolTests(TempFileTest):
         self.assertIn("main", result.stdout)
         self.assertIn("dynsym", result.stdout)
 
+    def test_json_lists_selected_symbols(self) -> None:
+        path = self.write("fixture.elf", build_elf64())
+        result = run("elf_symbols.py", str(path), "--json", "--undefined")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        rows = json.loads(result.stdout)
+        self.assertEqual([row["name"] for row in rows], ["puts"])
+        self.assertTrue(rows[0]["undefined"])
+        self.assertEqual(rows[0]["table"], "dynsym")
+
     def test_sort_by_size_puts_the_biggest_first(self) -> None:
         path = self.write("fixture.elf", build_elf64())
         result = run("elf_symbols.py", str(path), "--sort", "size")
