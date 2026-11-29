@@ -26,6 +26,7 @@ permissive licence, and the scripts use only the Python standard library.
 | `docs/x86-64-basics.md` | registers, flags, addressing modes, `lea`, syscall |
 | `docs/calling-conventions.md` | System V vs Microsoft x64 vs AArch64 |
 | `docs/disassembly-idioms.md` | loops, switches, string routines, vtables, hand-written tells |
+| `docs/symbol-recovery.md` | what survives stripping: exports, unwind tables, RTTI, signatures |
 | `docs/compiler-optimizations.md` | what `-O2` and `-s` remove, and how to reproduce it |
 | `docs/anti-analysis.md` | anti-debug, timing checks, VM detection, packing |
 | `docs/dynamic-analysis.md` | gdb/lldb sessions, tracing, preload hooks, Frida |
