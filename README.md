@@ -15,6 +15,7 @@ permissive licence, and the scripts use only the Python standard library.
 | `docs/elf-format.md` | ELF: `e_ident`, header fields, sections vs segments |
 | `docs/pe-format.md` | PE: DOS/NT headers, `e_lfanew`, section table, imports |
 | `docs/macho-format.md` | Mach-O: magics, fat binaries, load commands, `LC_MAIN` |
+| `docs/other-containers.md` | Java, DEX, .NET, WebAssembly, Python bytecode, firmware |
 
 ### Analysis
 
