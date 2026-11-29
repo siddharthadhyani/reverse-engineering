@@ -46,6 +46,7 @@ permissive licence, and the scripts use only the Python standard library.
 | `docs/python-for-re.md` | writing and extending the scripts, and how they are tested |
 | `docs/notes-template.md` | the per-target notes shape used here |
 | `docs/ethics-and-legal.md` | scope, authorisation, sample handling, disclosure |
+| `docs/malware-analysis.md` | lab isolation, static/dynamic passes, YARA, reporting |
 | `notes/ls.md` | worked case study: `/bin/ls` on macOS, using the notes template |
 | `notes/practice-target.md` | case study of `practice/hello.c`, with the recovered key |
 | `notes/idioms-target.md` | case study of `practice/idioms.c`: jump table, `cinc`, folding |
