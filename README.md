@@ -48,6 +48,7 @@ permissive licence, and the scripts use only the Python standard library.
 | `docs/ethics-and-legal.md` | scope, authorisation, sample handling, disclosure |
 | `notes/ls.md` | worked case study: `/bin/ls` on macOS, using the notes template |
 | `notes/practice-target.md` | case study of `practice/hello.c`, with the recovered key |
+| `notes/idioms-target.md` | case study of `practice/idioms.c`: jump table, `cinc`, folding |
 | `practice/hello.c` | key-check target to disassemble at `-O0` and `-O2` |
 | `practice/idioms.c` | jump tables, byte loops, vectorised string code |
 | `scripts/practice_solution.md` | the walkthrough: real arm64 `-O0` and `-O2` disassembly |
