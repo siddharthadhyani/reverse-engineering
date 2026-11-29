@@ -20,6 +20,7 @@ permissive licence, and the scripts use only the Python standard library.
 
 | File | Covers |
 | --- | --- |
+| `docs/static-triage.md` | the first hour: four questions, time boxes, escalation |
 | `docs/glossary.md` | the vocabulary used across every other note |
 | `docs/x86-64-basics.md` | registers, flags, addressing modes, `lea`, syscall |
 | `docs/calling-conventions.md` | System V vs Microsoft x64 vs AArch64 |
