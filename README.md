@@ -29,6 +29,7 @@ permissive licence, and the scripts use only the Python standard library.
 | `docs/symbol-recovery.md` | what survives stripping: exports, unwind tables, RTTI, signatures |
 | `docs/compiler-optimizations.md` | what `-O2` and `-s` remove, and how to reproduce it |
 | `docs/anti-analysis.md` | anti-debug, timing checks, VM detection, packing |
+| `docs/patching-binaries.md` | branch patches, address-to-offset, signatures, checksums |
 | `docs/dynamic-analysis.md` | gdb/lldb sessions, tracing, preload hooks, Frida |
 
 ### Practice
