@@ -16,6 +16,7 @@ permissive licence, and the scripts use only the Python standard library.
 | `docs/pe-format.md` | PE: DOS/NT headers, `e_lfanew`, section table, imports |
 | `docs/macho-format.md` | Mach-O: magics, fat binaries, load commands, `LC_MAIN` |
 | `docs/other-containers.md` | Java, DEX, .NET, WebAssembly, Python bytecode, firmware |
+| `docs/mobile-apps.md` | APK/DEX/smali, JNI, Frida, IPA, Swift and ObjC metadata |
 
 ### Analysis
 
