@@ -31,6 +31,7 @@ permissive licence, and the scripts use only the Python standard library.
 | `docs/anti-analysis.md` | anti-debug, timing checks, VM detection, packing |
 | `docs/patching-binaries.md` | branch patches, address-to-offset, signatures, checksums |
 | `docs/dynamic-analysis.md` | gdb/lldb sessions, tracing, preload hooks, Frida |
+| `docs/network-protocols.md` | capture, framing, protobuf/gRPC, replay and mock servers |
 
 ### Practice
 
